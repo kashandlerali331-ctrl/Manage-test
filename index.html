@@ -26165,6 +26165,58 @@ async function renderAttendanceSummary(){
   }
   try{ new MutationObserver(function(ms){ ms.forEach(function(m){ [].forEach.call(m.addedNodes, fix); }); }).observe(document.body||document.documentElement,{childList:true,subtree:true}); }catch(e){}
 })();
+
+/* ===== تاقیکردنەوە: داتای ساختەی غیابی ئیمتحان (تەنها لە سیستمی نوێی تاقیکردنەوە) ===== */
+function fakeAbsGen(){
+  if(currentRole!=='admin'){ showAlert('تەنها بۆ بەڕێوەبەر.'); return; }
+  const days=examDays().filter(d=>d.date), sts=examStus(), subs=(config.subjects||[]).filter(s=>s&&s.id);
+  if(!days.length||!sts.length||!subs.length){ showAlert('پێویستە ڕۆژی تاقیکردنەوە و قوتابی و وانە هەبن.\nڕۆژ: '+days.length+'  قوتابی: '+sts.length+'  وانە: '+subs.length); return; }
+  const per=Math.max(1,Math.min(6,parseInt(prompt('چەند وانە بۆ هەر قوتابییەک لە هەر ڕۆژێک؟ (١ تا ٦)','3'),10)||0));
+  if(!per) return;
+  const m=examAbsMap(); let n=0, ab=0;
+  days.forEach((d,di)=>{
+    sts.forEach((st,si)=>{
+      for(let k=0;k<per;k++){
+        const sb=subs[(si+di+k)%subs.length], key=st.id+'__'+d.id+'__'+sb.id;
+        if(m[key]) continue;
+        const r=examAbsRec(key); r.fake=true;
+        if((si*7+di*3+k)%9===0){ r.absent=true; ab++; } else r.present=true;
+        n++;
+      }
+    });
+  });
+  scheduleSave();
+  try{ persistAll(); }catch(e){}
+  showAlert('دروست کرا: '+n+' تۆمار ('+ab+' نەهاتوو)\nڕۆژ: '+days.length+'  قوتابی: '+sts.length+'\n\nئێستا «قەبارەی داتا» بپشکنە و خێرایی ئەپ تاقی بکەرەوە.');
+}
+function fakeAbsClear(){
+  const m=examAbsMap(); let n=0;
+  Object.keys(m).forEach(k=>{ if(m[k]&&m[k].fake){ delete m[k]; n++; } });
+  scheduleSave(); try{ persistAll(); }catch(e){}
+  showAlert('سڕدرایەوە: '+n+' تۆماری ساختە. تۆمارە ڕاستەقینەکان نەسڕانەوە.');
+}
+function sizeReport(){
+  const rows=[]; let tot=0;
+  Object.keys(config).forEach(k=>{ try{ const n=JSON.stringify(config[k]===undefined?null:config[k]).length; rows.push([k,n]); tot+=n; }catch(e){} });
+  let sc=0; try{ sc=JSON.stringify(schedules).length; }catch(e){}
+  rows.push(['schedules (خشتەکان)',sc]); tot+=sc;
+  rows.sort((a,b)=>b[1]-a[1]);
+  const kb=n=>(n/1024).toFixed(1)+' KB';
+  const lt=(config.letters?JSON.stringify(config.letters).length:0);
+  const ab=(config.exams&&config.exams.absence)?JSON.stringify(config.exams.absence).length:0;
+  const main=tot-lt-ab;
+  const txt='کۆی داتا: '+kb(tot)+'\nبەڵگەی سەرەکی (بەبێ نووسراو و غیابی ئیمتحان): '+kb(main)+' / سنوور ~٩٥٠ KB\nغیابی ئیمتحان (جیا): '+kb(ab)+'\n\n'+rows.slice(0,12).map(r=>kb(r[1]).padStart(10)+'   '+r[0]).join('\n');
+  showAlert(txt);
+}
+(function(){
+  const w=document.createElement('div'); w.style.cssText='position:fixed;left:8px;bottom:8px;z-index:30;display:flex;gap:6px;flex-wrap:wrap;max-width:94vw';
+  [['📊 قەبارەی داتا',sizeReport],['🧪 داتای ساختە',fakeAbsGen],['🗑 سڕینەوەی ساختە',fakeAbsClear]].forEach(x=>{
+    const b=document.createElement('button'); b.textContent=x[0]; b.style.cssText='padding:8px 12px;border-radius:10px;border:1px solid #888;background:#fff;font-weight:700;font-size:13px;'; b.onclick=x[1]; w.appendChild(b);
+  });
+  document.body.appendChild(w);
+  const t=()=>{ w.style.display=(typeof currentRole!=='undefined'&&currentRole==='admin')?'flex':'none'; };
+  t(); setInterval(t,1500);
+})();
 </script>
 
 </body>
